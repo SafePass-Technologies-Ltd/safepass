@@ -124,8 +124,8 @@ Two GitHub Actions workflows own mobile store delivery (D-017). Both are manuall
 
 ### Known release blockers / follow-ups (not fixed by the workflow)
 
-1. Android Google Sign-In: `apps/mobile/android/app/google-services.json` carries the **debug** certificate hash. Add the release upload key's SHA-1 in Firebase or Google sign-in fails in store builds.
-2. Android App Links: set the API's `ANDROID_SHA256_FINGERPRINTS` to the release certificate SHA-256, or verified App Links fall back to the browser.
+1. ~~Android Google Sign-In: `apps/mobile/android/app/google-services.json` carries the **debug** certificate hash.~~ **Resolved 2026-11-18.** The first Play upload generated the app signing certificate; its SHA-1 `A5:74:AC:D3:…:F3:2A` and SHA-256 `11:B6:93:D1:…:91:E2` were added to Firebase and `google-services.json` regenerated. Both were derived from Play's exported `deployment_cert.der`, not transcribed by hand.
+2. Android App Links: the API's `ANDROID_SHA256_FINGERPRINTS` (Terraform `var.android_sha256_fingerprints`, default `""`) still needs the **app signing** SHA-256 above, and a `terraform apply` to reach the ECS task. Blocked by T-043. Until then verified App Links fail and `https://api.safepass-tech.com/join/<token>` opens the browser — the documented fallback, not a hard failure.
 3. iOS push: `apps/mobile/ios/Runner/Runner.entitlements` has no `aps-environment` capability. FCM push will not work on iOS until the Push Notifications capability is added with the Apple team.
 4. App Store Connect account + API key must exist before the first `testflight`/`appstore` run. Until then, validate the pipeline with `build-only`.
 5. App Store export compliance (`ITSAppUsesNonExemptEncryption`) is not declared in `Info.plist`; App Store Connect will ask on the first submission. Decision needed before submission.
