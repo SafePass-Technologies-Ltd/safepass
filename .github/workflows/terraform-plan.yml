@@ -126,6 +126,11 @@ jobs:
           # PendingConfirmation). Empty is allowed and plans cleanly, but the
           # module's check block then warns that the alarm has no reader.
           TF_VAR_oncall_emails: ${{ vars.ONCALL_EMAILS }}
+          # Play app-signing certificate fingerprint, read by
+          # /.well-known/assetlinks.json for App Links verification. Without
+          # it the endpoint serves an empty list and Android falls back to the
+          # browser.
+          TF_VAR_android_sha256_fingerprints: ${{ vars.ANDROID_SHA256_FINGERPRINTS }}
         run: |
           terraform plan -no-color -input=false -out=tfplan | tee plan_output.txt
           echo "exitcode=$?" >> "$GITHUB_OUTPUT"
