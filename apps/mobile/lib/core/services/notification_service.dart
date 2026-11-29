@@ -115,7 +115,7 @@ class NotificationService {
     await _plugin.show(
       id: 1,
       title: 'Emergency triggered',
-      body: 'SafePass has alerted your emergency contacts.',
+      body: 'Your alert has reached SafePass. An officer is watching your journey.',
       notificationDetails: details,
     );
   }

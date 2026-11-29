@@ -1242,7 +1242,7 @@ class _EmergencyActiveBanner extends StatelessWidget {
               SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  'Emergency Active — Help is on the way',
+                  'Emergency Active — Officers alerted',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15),
                 ),
