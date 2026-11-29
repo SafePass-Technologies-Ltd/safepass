@@ -72,8 +72,13 @@
             android:name="com.dexterous.flutterlocalnotifications.default_notification_channel_id"
             android:value="safepass_emergency" />
         <!-- flutter_foreground_task background GPS + emergency-audio service.
-             foregroundServiceType must declare EVERY type of work this
-             service actually does: Android 14+ (API 34+) strictly
+             The class name MUST be ForegroundService: the plugin's own manifest
+             declares no <service>, so this entry is the only one, and a wrong
+             name here fails silently at runtime: Android cannot instantiate
+             the service, the plugin's start handshake never completes, and
+             startService() reports ServiceTimeoutException while the app still
+             looks monitored. foregroundServiceType must declare EVERY type of
+             work this service actually does: Android 14+ (API 34+) strictly
              enforces this per-type and will restrict/kill access for any
              undeclared type once the app leaves the foreground. This was
              previously "location" only, so the mic could be restricted as
@@ -83,7 +88,7 @@
              chunk-recording loop (trip_monitoring_cubit.dart) keeps working
              after the user minimises the app or switches apps. -->
         <service
-            android:name="com.pravera.flutter_foreground_task.service.ForegroundTaskService"
+            android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
             android:foregroundServiceType="location|microphone"
             android:stopWithTask="false" />
         <!-- Google Maps API key (required by google_maps_flutter).

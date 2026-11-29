@@ -19,6 +19,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dio/dio.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+// The result types are not re-exported by the package barrel; imported
+// directly so a failed startService can be told apart from a started one.
+import 'package:flutter_foreground_task/models/service_request_result.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../../core/api/api_client.dart';
@@ -352,6 +355,17 @@ class TripMonitoringCubit extends Cubit<TripMonitoringState> {
 
   DateTime? _lastGpsUploadAt;
 
+  /// Trip currently being started/started by this cubit.
+  ///
+  /// Two concurrent `FlutterForegroundTask.startService` calls deadlock the
+  /// plugin's start handshake: both return ServiceTimeoutException, the trip
+  /// still shows as monitored, and no foreground service, notification or
+  /// background isolate exists. That happened on the normal path, because
+  /// trip_registration_screen starts monitoring and ActiveTripScreen's
+  /// initState starts it a second time as it mounts. Guarding here makes
+  /// starting idempotent regardless of how many screens ask for it.
+  String? _startedTripId;
+
   // ---------------------------------------------------------------------------
   // Public lifecycle methods
   // ---------------------------------------------------------------------------
@@ -359,6 +373,14 @@ class TripMonitoringCubit extends Cubit<TripMonitoringState> {
   /// Load trip details, persist the trip ID for auto-resume, and start both
   /// foreground GPS tracking and the background foreground service.
   Future<void> startMonitoring(String tripId) async {
+    final alreadyStarting = _startedTripId == tripId &&
+        (state.status == TripMonitorStatus.loading ||
+            state.status == TripMonitorStatus.active);
+    if (alreadyStarting) {
+      return;
+    }
+    _startedTripId = tripId;
+
     emit(state.copyWith(status: TripMonitorStatus.loading));
 
     try {
@@ -373,6 +395,7 @@ class TripMonitoringCubit extends Cubit<TripMonitoringState> {
       // finished trip.
       if (!_ongoingTripStatuses.contains(trip.status)) {
         await ApiClient.instance.clearActiveTripId();
+        _startedTripId = null;
         emit(state.copyWith(
           status: trip.status == 'cancelled'
               ? TripMonitorStatus.cancelled
@@ -401,6 +424,8 @@ class TripMonitoringCubit extends Cubit<TripMonitoringState> {
       // Listen for position data forwarded from the background isolate.
       FlutterForegroundTask.addTaskDataCallback(_onBackgroundData);
     } on DioException catch (e) {
+      // Release the guard so a retry can attempt the start again.
+      _startedTripId = null;
       emit(state.copyWith(
         status: TripMonitorStatus.error,
         errorMessage:
@@ -792,7 +817,7 @@ class TripMonitoringCubit extends Cubit<TripMonitoringState> {
       ),
     );
 
-    await FlutterForegroundTask.startService(
+    final result = await FlutterForegroundTask.startService(
       serviceId: 1001,
       // Must match AndroidManifest.xml's <service> foregroundServiceType
       // ("location|microphone") -- Android 14+ enforces per-type access,
@@ -807,6 +832,23 @@ class TripMonitoringCubit extends Cubit<TripMonitoringState> {
       notificationText: 'Monitoring your journey...',
       callback: tripBackgroundServiceEntryPoint,
     );
+
+    // startService does NOT throw on failure -- it returns a
+    // ServiceRequestFailure, and an ignored result looks exactly like a
+    // service that started. That silence is why a failed start previously
+    // went unnoticed: the trip appeared monitored, while the only service
+    // actually running was geolocator's, with no persistent notification and
+    // no background isolate. Surfacing it here keeps the two cases distinct.
+    if (result is ServiceRequestFailure) {
+      debugPrint('[SAFEPASS-FGS] startService failed: ${result.error}');
+      return;
+    }
+
+    final running = await FlutterForegroundTask.isRunningService;
+    debugPrint('[SAFEPASS-FGS] startService ok, isRunningService=$running');
+    if (!running) {
+      debugPrint('[SAFEPASS-FGS] service reported success but is not running');
+    }
   }
 
   /// Receive position data forwarded from the background isolate and update UI.
@@ -1009,6 +1051,8 @@ class TripMonitoringCubit extends Cubit<TripMonitoringState> {
     _positionSubscription = null;
     FlutterForegroundTask.removeTaskDataCallback(_onBackgroundData);
     await FlutterForegroundTask.stopService();
+    // Release the start guard so the next journey can start monitoring.
+    _startedTripId = null;
   }
 
   @override
