@@ -100,3 +100,12 @@ docs/
 # Release vault: keystore, passwords, Play/Firebase identifiers.
 # Local working copy only -- move to an encrypted vault, then delete from disk.
 release-vault/
+
+# Declaration videos are large binaries uploaded to YouTube; only the README
+# describing them is tracked.
+store-assets/play/videos/*.mp4
+
+# Transient: release builds move key.properties aside to build with the debug
+# certificate. Not ignored by the Android .gitignore, which only covers the
+# real file -- a keystore password must never be staged by 'git add -A'.
+apps/mobile/android/key.properties.bak
