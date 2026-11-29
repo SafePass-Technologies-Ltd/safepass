@@ -259,11 +259,75 @@ class _TripRegistrationScreenState extends State<TripRegistrationScreen> {
 
   /// Request background location permission before starting the trip.
   ///
-  /// Background location is required so the foreground service can upload
-  /// GPS positions when the user minimises the app. If the user denies the
+  /// Google Play's location policy requires a prominent in-app disclosure
+  /// BEFORE the runtime prompt, naming the data and its purpose, dismissible
+  /// only by an affirmative action. Requesting `locationAlways` straight from
+  /// the button (as this used to) fails the Sensitive app permissions
+  /// declaration — the reviewer has no disclosure to look for in the
+  /// demonstration video, so the release cannot be published to a public
+  /// track.
+  ///
+  /// The disclosure is shown only when the permission is not already granted:
+  /// once granted, Android shows no prompt, so there is nothing to precede.
+  ///
+  /// Background location is required so the foreground service can upload GPS
+  /// positions when the user minimises the app. If the user denies the
   /// "always" permission the trip still starts with "while in use" tracking,
   /// degrading gracefully rather than blocking the flow entirely.
   Future<void> _requestAlwaysLocationThenStart(BuildContext context) async {
+    final current = await Permission.locationAlways.status;
+    if (current.isGranted) {
+      _cubit.startTrip();
+      return;
+    }
+
+    if (!context.mounted) return;
+
+    final agreed = await showDialog<bool>(
+      context: context,
+      // A dismissible disclosure invites a tap outside the dialog and a
+      // "did not consent" state that the policy review reads as bypassable.
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Location during a monitored journey'),
+        content: const SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'While a journey is being monitored, SafePass shares your '
+                'precise location with the SafePass officer watching that '
+                'journey.',
+              ),
+              SizedBox(height: 12),
+              Text(
+                'To keep you watched when your screen is off or you switch '
+                'apps, the app keeps sending your location in the background. '
+                'It stops when you confirm safe arrival or monitoring ends.',
+              ),
+              SizedBox(height: 12),
+              Text('You can change this at any time in Android settings.'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+
+    // Declining leaves the user on the form with nothing started.
+    if (agreed != true) return;
+    if (!context.mounted) return;
+
     final status = await Permission.locationAlways.request();
 
     if (status.isPermanentlyDenied && context.mounted) {
