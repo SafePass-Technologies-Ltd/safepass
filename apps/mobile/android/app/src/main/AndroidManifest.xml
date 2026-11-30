@@ -1,4 +1,17 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      SafePass runs no advertising and no attribution SDK. The Facebook SDK
+      (flutter_facebook_auth, used only for Facebook Login) merges
+      com.google.android.gms.permission.AD_ID into the manifest by default,
+      which forces a Play Console advertising-ID declaration that would be
+      untrue for this app. Removing it here means the advertising identifier is
+      never readable, so the Play declaration stays honest at "No".
+      Facebook Login itself does not depend on the advertising ID.
+    -->
+    <uses-permission
+        android:name="com.google.android.gms.permission.AD_ID"
+        tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
