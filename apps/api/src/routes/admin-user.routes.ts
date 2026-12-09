@@ -110,6 +110,16 @@ adminUserRoutes.patch('/:id/suspend', zValidator('json', SuspendSchema), async (
     return c.json({ error: { code: 404, message: 'User not found' } }, 404);
   }
 
+  // FEAT-004: a deleted account is an anonymized tombstone -- `deletedAt` is
+  // set and the identity fields (email, phone, name, authProviderId) have been
+  // scrubbed. Flipping `isActive` back on would "reactivate" a row that no
+  // longer holds a real person's data, i.e. resurrect a ghost account, so it
+  // is refused outright. The admin dashboard hides the button for such rows;
+  // this is the enforcement side that actually holds if it is called anyway.
+  if (user.deletedAt) {
+    return c.json({ error: { code: 409, message: 'Account is deleted' } }, 409);
+  }
+
   const [updated] = await db
     .update(users)
     .set({ isActive, updatedAt: new Date() })

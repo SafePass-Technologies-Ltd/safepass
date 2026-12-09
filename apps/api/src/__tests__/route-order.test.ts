@@ -18,6 +18,12 @@ import { fileURLToPath } from 'node:url';
  * middleware -- and only showed up when the deployed endpoint was actually
  * called.
  *
+ * `/v1/payments` is in the same boat for a different route: its
+ * `GET /v1/payments/callback` is the public page the checkout WebView is
+ * redirected to, with no token to send. Mounted below the wildcard it would
+ * demand an Authorization header from the gateway's redirect and the user
+ * would land on a 401 instead of a return page.
+ *
  * This is a source-order assertion rather than a request test because that is
  * exactly the property that broke: the handler was fine, its POSITION was not.
  * A request-level test would need the whole app booted with a database.
@@ -44,6 +50,10 @@ describe('v1 route registration order', () => {
   it.each([
     ["v1.route('/auth', authRoutes)", 'login'],
     ["v1.route('/leads', leadRoutes)", 'marketing lead intake'],
+    [
+      "v1.route('/payments', paymentRoutes)",
+      'gateway return page (GET /v1/payments/callback is intentionally public)',
+    ],
   ])('%s stays above the auth wildcard (%s must be publicly reachable)', (snippet) => {
     expect(registrationLine(snippet)).toBeLessThan(authWildcard());
   });

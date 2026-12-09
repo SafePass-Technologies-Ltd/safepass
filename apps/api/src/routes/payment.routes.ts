@@ -104,6 +104,10 @@ paymentRoutes.post(
 // URL the app recognises (Paystack appends `?trxref=…&reference=…`) and can
 // verify the charge and dismiss the sheet.
 //
+// The gateway redirects here on abandon and on cancel as well as success, so
+// the copy is deliberately neutral: it says the payment is being confirmed,
+// never that it succeeded or that money arrived.
+//
 // SAFETY: this page is deliberately inert. It performs NO verification, NO
 // crediting and NO database work — crediting stays on the signed webhook
 // (POST /v1/payments/webhook) and on POST /v1/payments/verify, both of which
@@ -123,16 +127,18 @@ const RETURN_PAGE_STYLES = `
           border-radius: 16px; padding: 32px 28px; box-shadow: 0 10px 40px rgba(15,23,42,0.08); text-align: center; }
   .logo { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 700;
           color: #0EA5E9; margin-bottom: 12px; }
-  .tick { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px;
-          border-radius: 999px; background: rgba(13,144,79,0.12); margin-bottom: 8px; }
+  .mark { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px;
+          border-radius: 999px; background: rgba(14,165,233,0.12); margin-bottom: 8px; }
   h1 { font-size: 20px; margin: 4px 0 8px; color: #1E293B; }
   p { font-size: 14px; line-height: 1.6; color: rgba(30,41,59,0.75); margin: 0 0 12px; }
   .hint { font-size: 13px; color: rgba(30,41,59,0.55); margin: 0; }
 `;
 
-// Inline SVG rather than an emoji glyph, tinted with the success token. Kept
-// alongside a text heading so status never depends on colour alone.
-const CHECK_ICON = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 12.5 4 4 8-9" stroke="#0D904F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// Inline SVG rather than an emoji glyph, tinted with the primary token. The
+// page is a neutral "we're handing you back" screen: Paystack redirects here
+// on abandon and cancel as well as success, so nothing here may imply the
+// charge worked. The heading carries the meaning on its own, never colour.
+const CLOCK_ICON = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="#0EA5E9" stroke-width="2"/><path d="M12 7.5v5l3.2 2" stroke="#0EA5E9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const SHIELD_MARK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2 4 5v6c0 5.25 3.4 10.15 8 11 4.6-.85 8-5.75 8-11V5l-8-3Z" fill="#0EA5E9"/><path d="m9 11.5 2 2 4-4.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
 
 // Static by construction — no request data is interpolated, so the same string
@@ -143,15 +149,15 @@ const CALLBACK_PAGE_HTML = `<!DOCTYPE html>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
-  <title>Payment received — SafePass</title>
+  <title>Returning to SafePass</title>
   <style>${RETURN_PAGE_STYLES}</style>
 </head>
 <body>
   <div class="card">
     <div class="logo">${SHIELD_MARK}<span>SafePass</span></div>
-    <div class="tick">${CHECK_ICON}</div>
-    <h1>Payment received</h1>
-    <p>Thanks. Your top-up is being confirmed and your new balance will show in the app in a moment.</p>
+    <div class="mark">${CLOCK_ICON}</div>
+    <h1>Payment in progress</h1>
+    <p>We're confirming your payment now. The result will show in the SafePass app in a moment.</p>
     <p class="hint">You can close this page and go back to SafePass.</p>
   </div>
 </body>

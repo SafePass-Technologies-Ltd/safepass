@@ -171,14 +171,14 @@ describe('POST /v1/payments/initialize — callbackUrl handling', () => {
 });
 
 describe('GET /v1/payments/callback — public gateway return page', () => {
-  it('renders the confirmation page without auth and without touching the database', async () => {
+  it('renders the return page without auth and without touching the database', async () => {
     const res = await app.request('/v1/payments/callback?trxref=SP-TESTREF&reference=SP-TESTREF');
 
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
 
     const html = await res.text();
-    expect(html).toContain('Payment received');
+    expect(html).toContain('Payment in progress');
     expect(html).toContain('SafePass');
 
     // Inert by contract: no crediting path may run from a public GET.
@@ -189,13 +189,26 @@ describe('GET /v1/payments/callback — public gateway return page', () => {
     expect(hoisted.fetchCalls).toHaveLength(0);
   });
 
+  it('never claims the payment succeeded (the gateway bounces here on cancel too)', async () => {
+    const res = await app.request('/v1/payments/callback?trxref=SP-TESTREF');
+
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    // Neutral wording only: "in progress" / "confirming", never a success or
+    // money-received claim that a cancelled checkout would contradict.
+    expect(html).not.toMatch(/payment received/i);
+    expect(html).not.toMatch(/top-up (was|is) successful/i);
+    expect(html).not.toMatch(/money has/i);
+    expect(html).not.toMatch(/thanks/i);
+  });
+
   it('renders with an empty or malformed query string', async () => {
     const empty = await app.request('/v1/payments/callback');
     expect(empty.status).toBe(200);
 
     const malformed = await app.request('/v1/payments/callback?&&trxref=%ZZ&reference=');
     expect(malformed.status).toBe(200);
-    expect(await malformed.text()).toContain('Payment received');
+    expect(await malformed.text()).toContain('Payment in progress');
   });
 
   it('never reflects query values into the markup (no reflected XSS)', async () => {
