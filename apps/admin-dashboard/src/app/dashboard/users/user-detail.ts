@@ -1,7 +1,7 @@
 /**
- * Pure display helpers for the admin User Management expanded row
- * (FEAT-044 / Screen 20 "User detail" panel). Kept free of React and API
- * imports so they can be unit-tested directly.
+ * Pure display helpers for the admin user detail page
+ * (FEAT-044 / Screen 20, /dashboard/users/[id]). Kept free of React and
+ * API imports so they can be unit-tested directly.
  */
 
 /** Missing-value placeholder used across the admin dashboard tables/panels. */

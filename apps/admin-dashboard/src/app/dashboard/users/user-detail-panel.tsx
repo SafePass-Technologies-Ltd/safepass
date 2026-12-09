@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * UserDetailPanel — the profile + emergency-contacts content shown inside the
- * expanded row of the admin User Management table (FEAT-044, Screen 20
- * "User detail" panel). Presentational only: fetch/error/loading states and
- * the Force Delete action stay in page.tsx.
+ * UserDetailPanel — the profile + emergency-contacts content of the admin
+ * user detail page at /dashboard/users/[id] (FEAT-044, Screen 20 "User
+ * detail"). Presentational only: fetching, loading/error states, and the
+ * Suspend/Force Delete actions live in [id]/page.tsx.
  *
  * The emergency-contacts card deliberately mirrors the one on
  * trips/[id] (FEAT-043) so admins see the same contact layout everywhere.
