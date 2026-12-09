@@ -236,6 +236,11 @@ Mission 1: reconcile implemented code with the regenerated spec. Mission 2: road
 | T-061 | Release pipeline docs: secrets/environments checklist, known store blockers (release SHA, APNs entitlement, export compliance) | tech-lead | Done | T-059, T-060 | — | 2026-11-16 |
 | T-062 | Fix malformed XML comment in `AndroidManifest.xml` (illegal `--` inside a comment) — currently breaks every Android build at `processMainManifest` | frontend | Done | — | — | 2026-11-16 PASS |
 | T-063 | Move the Google Maps Android API key out of the committed `AndroidManifest.xml` into build config (`manifestPlaceholders` + `local.properties`/secret); restrict the key in Google Cloud | infra + frontend | Backlog | T-062 | — | — |
+| T-064 | Admin User Management: dedicated `/dashboard/users/[id]` page showing User Information (name, phone, email, role, status, joined, deletion state) plus Emergency Contacts and account actions (replaces the expanded-row panel) | frontend | Done | — | admin users (Frozen) | 2026-12-09 PASS |
+| T-065 | Mobile wallet: funding doesn't update balance or leave checkout unless the Payment close button is pressed (auto-verify/detect return). Follow-up adds the gateway callback URL + public return page so auto-return is deterministic | frontend + backend | Done | — | C-009 rev 2 | 2026-12-09 PASS |
+| T-066 | Admin user detail: add trip history + wallet summary (FEAT-044 AC2 / Screen 20). Needs frozen contract endpoints for per-user trips and wallet | backend + frontend | Backlog | T-064 | — | — |
+| T-067 | Admin user page interaction tests (states, suspend body, force-delete) and a mobile test for the initialize `callbackUrl` body | frontend | Backlog | T-064, T-065 | — | — |
+| T-068 | Tokenise hardcoded colors in `wallet_screen.dart` (pre-existing debt surfaced by T-065) | frontend | Backlog | T-065 | — | — |
 
 Status: Backlog / Ready / In Progress / Blocked / Done.
 

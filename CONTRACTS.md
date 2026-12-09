@@ -66,6 +66,7 @@ This file freezes the API surface the SafePass team builds against. It was deriv
 | GET | `/v1/wallets/me` | user | C-008 | Own wallet balance |
 | GET | `/v1/wallets/me/transactions` | user | C-008 | Own transaction history |
 | POST | `/v1/payments/initialize` | user | C-009 | Initialize a wallet top-up |
+| GET | `/v1/payments/callback` | none | Implemented | Gateway return page (public HTML) |
 | POST | `/v1/payments/verify` | user | Frozen | Verify a payment reference |
 | POST | `/v1/payments/webhook` | gateway | Frozen | Gateway charge callback |
 | GET | `/v1/messages/conversations` | officer+ | Frozen | List conversations |
@@ -172,6 +173,8 @@ This file freezes the API surface the SafePass team builds against. It was deriv
 | POST | `/v1/admin/account-deletions/:id/override` | super_admin | Frozen | Override hold or force |
 | GET | `/v1/admin/leads` | admin+ | Frozen | Marketing leads |
 | PATCH | `/v1/admin/leads/:id` | admin+ | Frozen | Triage a lead |
+
+`PATCH /v1/admin/users/:id/suspend` returns `409` (standard error envelope) when the account is deleted/anonymized (`deletedAt` set); a tombstoned account cannot be reactivated.
 
 ## Core contract details
 
@@ -290,13 +293,19 @@ Auth: user.
 Response 200 (wallet): `{ "id": "string", "balance": "number", "currency": "NGN" }`
 Response 200 (transactions): `{ "wallet": { "id": "string", "balance": "number" }, "transactions": [{ "id": "string", "transactionType": "string", "amount": "number", "balanceAfter": "number", "description": "string|null", "createdAt": "date" }] }`
 
-### C-009 — POST /v1/payments/initialize
-Status: Frozen
-Description: Initialize a wallet top-up at the payment gateway and return the checkout redirect.
+### C-009 - POST /v1/payments/initialize
+Status: Implemented (revision 2)
+Description: Initialize a wallet top-up at the payment gateway and return the checkout redirect. Revision 2 adds the optional `callbackUrl` so the in-app checkout WebView has a deterministic return signal; the server forwards it to the gateway as `callback_url` only when it is an `https://` URL (plain-http/dev values are omitted so local test checkout keeps working).
 Auth: user.
-Request: `{ "amount": "number" (min 2000), "email": "string|null", "gateway": "paystack|flutterwave" (default paystack) }`
+Request: `{ "amount": "number" (min 2000), "email": "string|null", "gateway": "paystack|flutterwave" (default paystack), "callbackUrl": "https://…/v1/payments/callback" (optional) }`
 Response 201: `{ "paymentId": "string", "authorizationUrl": "string", "reference": "string" }`
-Errors: 400 (amount below minimum), 500 (gateway error).
+Errors: 400 (amount below minimum / invalid callback URL), 500 (gateway error).
+
+### Public payment return — GET /v1/payments/callback
+Status: Implemented
+Description: Unauthenticated HTML page the gateway redirects the checkout WebView to after a payment attempt (`?trxref=…&reference=…` appended by the gateway). It performs no crediting — verification stays on `POST /v1/payments/verify` and the signed webhook. The mobile WebView detects this path (or the echoed reference) and verifies/pops.
+Auth: none.
+Response 200: `text/html` confirmation page. Errors: none expected (always renders).
 
 ### C-010 — POST /v1/emergency/trigger
 Status: Frozen
