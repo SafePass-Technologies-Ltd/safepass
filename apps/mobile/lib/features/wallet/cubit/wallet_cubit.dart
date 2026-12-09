@@ -124,7 +124,19 @@ class WalletState extends Equatable {
 // ────────────────────────────────────────────────────────────
 
 class WalletCubit extends Cubit<WalletState> {
-  WalletCubit() : super(const WalletState());
+  /// Delays between payment-verification retries. Paystack settlement is not
+  /// instant: right after the user pays, `/v1/payments/verify` can still answer
+  /// 402 ("not successful yet") for a short while. Bounded retry with short
+  /// delays tolerates that lag without hanging the return flow.
+  final List<Duration> verifyRetryDelays;
+
+  WalletCubit({
+    this.verifyRetryDelays = const [
+      Duration(seconds: 2),
+      Duration(seconds: 3),
+      Duration(seconds: 5),
+    ],
+  }) : super(const WalletState());
 
   final _dio = ApiClient.instance.dio;
 
@@ -195,15 +207,47 @@ class WalletCubit extends Cubit<WalletState> {
   }
 
   /// Verify a payment after returning from checkout.
+  ///
+  /// Tolerates gateway settlement lag: a `402` ("not successful yet") or a
+  /// network hiccup is retried [verifyRetryDelays.length] times with short
+  /// delays; permanent verdicts (`400`/`404`/auth failures) stop immediately —
+  /// retrying cannot change them. The wallet is ALWAYS reloaded afterwards,
+  /// success or not: the webhook may already have credited the wallet even
+  /// when client-side verification stays inconclusive, so the UI must show
+  /// the server-confirmed state. When verification never lands, the last
+  /// gateway message is surfaced (as a snackbar in the wallet screen) but the
+  /// user is never stranded.
   Future<void> verifyPayment(String reference) async {
-    try {
-      await _dio.post('/v1/payments/verify', data: {'reference': reference});
-      // Reload wallet to get updated balance.
-      await loadWallet();
-    } on DioException catch (e) {
+    String? failureMessage;
+
+    for (var attempt = 0; attempt <= verifyRetryDelays.length; attempt++) {
+      try {
+        await _dio.post('/v1/payments/verify', data: {'reference': reference});
+        failureMessage = null;
+        break;
+      } on DioException catch (e) {
+        final statusCode = e.response?.statusCode;
+        failureMessage = e.response?.data?['error']?['message'] as String? ??
+            'Payment verification failed';
+        // 402 = gateway has not settled yet; a missing status code means the
+        // request never got an answer (connection error/timeout) — both are
+        // worth one more try. Anything else is a final answer.
+        final retryable = statusCode == 402 || statusCode == null;
+        if (!retryable) break;
+        if (attempt == verifyRetryDelays.length) break;
+        await Future<void>.delayed(verifyRetryDelays[attempt]);
+      }
+    }
+
+    // Server-confirmed state wins, even on an inconclusive verification.
+    await loadWallet();
+
+    // Surface the inconclusive verdict only AFTER the reload so the wallet
+    // screen shows refreshed data with the snackbar, not a bare error state.
+    if (failureMessage != null) {
       emit(state.copyWith(
-        errorMessage:
-            e.response?.data?['error']?['message'] ?? 'Payment verification failed',
+        status: WalletStatus.error,
+        errorMessage: failureMessage,
       ));
     }
   }

@@ -31,13 +31,23 @@ class _WalletScreenState extends State<WalletScreen> {
         centerTitle: true,
       ),
       body: BlocConsumer<WalletCubit, WalletState>(
-        listener: (context, state) {
+        listener: (context, state) async {
+          // Error feedback first — synchronous, before any async gap, so the
+          // snackbar can use the listener's context freely.
+          if (state.errorMessage != null && state.status == WalletStatus.error) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(state.errorMessage!),
+                backgroundColor: AppColors.emergencyRed,
+              ),
+            );
+          }
           if (state.status == WalletStatus.fundSuccess &&
               state.topUpReference != null &&
               state.authorizationUrl != null) {
             // Navigate to the in-app WebView for Paystack checkout.
             final cubit = context.read<WalletCubit>();
-            Navigator.of(context).push(
+            final push = Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => PaymentWebViewScreen(
                   authorizationUrl: state.authorizationUrl!,
@@ -47,14 +57,16 @@ class _WalletScreenState extends State<WalletScreen> {
             );
             // Clear the auth URL so we don't re-navigate on rebuild.
             cubit.clearTopUpState();
-          }
-          if (state.errorMessage != null && state.status == WalletStatus.error) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.errorMessage!),
-                backgroundColor: AppColors.emergencyRed,
-              ),
-            );
+            // Await the payment screen no matter HOW it was dismissed —
+            // auto-detection, the AppBar close button, or Android system back.
+            // The payment screen verifies server-side itself, but its
+            // verification can be inconclusive (gateway settlement lag); the
+            // webhook may have credited the wallet anyway, so reload the
+            // server state on return. `cubit` is captured before the await so
+            // the refresh never depends on this listener's element still
+            // being mounted.
+            await push;
+            await cubit.loadWallet();
           }
         },
         builder: (context, state) {
