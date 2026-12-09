@@ -28,6 +28,12 @@ export interface InitializePaymentInput {
   amount: number;
   email: string;
   gateway?: PaymentGateway;
+  /**
+   * URL the gateway sends the checkout back to (C-009 revision 2). The mobile
+   * checkout WebView passes the API's public return page so it has a
+   * deterministic "checkout finished" signal. Optional: older clients omit it.
+   */
+  callbackUrl?: string;
 }
 
 export interface PaymentInitResult {
@@ -50,11 +56,24 @@ async function paystackInitialize(params: {
   email: string;
   amount: number; // in Naira (Paystack expects kobo)
   reference: string;
+  callbackUrl?: string;
 }): Promise<{ authorizationUrl: string; reference: string }> {
   const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
   if (!PAYSTACK_SECRET_KEY) {
     throw new Error('PAYSTACK_SECRET_KEY environment variable is not set');
   }
+
+  // Forward the return URL ONLY when it is absolute https://.
+  //
+  // Paystack rejects a non-HTTPS `callback_url`, which would break the whole
+  // initialize call for local dev / emulator checkouts (e.g.
+  // http://10.0.2.2:3000/v1/payments/callback). Dropping it means Paystack
+  // falls back to its own return page, so a test checkout still completes --
+  // it just doesn't give the WebView a signal to pop on, which is fine for
+  // those environments. `undefined` is omitted by JSON.stringify, so the
+  // field is absent rather than sent as null.
+  const callbackUrl =
+    params.callbackUrl?.startsWith('https://') ? params.callbackUrl : undefined;
 
   const response = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
     method: 'POST',
@@ -66,7 +85,7 @@ async function paystackInitialize(params: {
       email: params.email,
       amount: params.amount * 100, // convert Naira to kobo
       reference: params.reference,
-      callback_url: undefined, // Mobile apps handle redirect natively
+      callback_url: callbackUrl,
       metadata: { source: 'safepass_wallet_topup' },
     }),
   });
@@ -174,6 +193,7 @@ export async function initializePayment(
       email: input.email,
       amount: input.amount,
       reference,
+      callbackUrl: input.callbackUrl,
     });
 
     return {

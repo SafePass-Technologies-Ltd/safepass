@@ -29,8 +29,14 @@ vi.mock('../../db', () => ({
   db: {},
 }));
 
-vi.mock('../middleware/auth', () => ({
-  authMiddleware: async (_c: unknown, next: () => Promise<void>) => next(),
+vi.mock('../../middleware/auth', () => ({
+  authMiddleware: async (
+    c: { set: (key: string, value: unknown) => void },
+    next: () => Promise<void>
+  ) => {
+    c.set('user', { sub: 'user-1', email: 'rider@example.com' });
+    await next();
+  },
 }));
 
 vi.mock('../../services/auth.service', () => ({
@@ -130,5 +136,48 @@ describe('POST /v1/payments/webhook', () => {
 
     expect(res.status).toBe(400);
     expect(hoisted.mockHandleWebhook).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /v1/payments/initialize', () => {
+  it('forwards callbackUrl to the payment service and returns the gateway redirect (201)', async () => {
+    hoisted.mockInitializePayment.mockResolvedValue({
+      paymentId: 'payment-1',
+      authorizationUrl: 'https://checkout.paystack.com/abc123',
+      reference: 'SP-TESTREF',
+    });
+
+    const callbackUrl = 'https://api.safepass-tech.com/v1/payments/callback';
+    const res = await app.request('/v1/payments/initialize', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ amount: 5000, gateway: 'paystack', callbackUrl }),
+    });
+
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as {
+      paymentId: string;
+      authorizationUrl: string;
+      reference: string;
+    };
+    expect(body).toEqual({
+      paymentId: 'payment-1',
+      authorizationUrl: 'https://checkout.paystack.com/abc123',
+      reference: 'SP-TESTREF',
+    });
+    expect(hoisted.mockInitializePayment).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user-1', amount: 5000, gateway: 'paystack', callbackUrl })
+    );
+  });
+
+  it('rejects an amount below the ₦2,000 minimum (400)', async () => {
+    const res = await app.request('/v1/payments/initialize', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ amount: 1999 }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(hoisted.mockInitializePayment).not.toHaveBeenCalled();
   });
 });

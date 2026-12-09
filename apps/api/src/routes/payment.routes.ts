@@ -45,11 +45,16 @@ paymentRoutes.post(
       amount: z.number().min(2000, 'Minimum top-up is ₦2,000'),
       email: z.string().email().optional(),
       gateway: z.enum(['paystack', 'flutterwave']).optional().default('paystack'),
+      // C-009 revision 2: the in-app checkout WebView's return URL. Only a
+      // well-formed absolute URL is accepted here; the https-only rule (plain
+      // http values are dropped rather than sent to the gateway) lives in
+      // payment.service.ts's paystackInitialize.
+      callbackUrl: z.string().url('callbackUrl must be an absolute URL').optional(),
     })
   ),
   async (c) => {
     const user = c.get('user') as { sub: string; email: string };
-    const { amount, email, gateway } = c.req.valid('json');
+    const { amount, email, gateway, callbackUrl } = c.req.valid('json');
 
     // Phone-signup users have no email on file (user.email is empty/absent),
     // and Paystack rejects transactions outright without one ("Invalid
@@ -67,6 +72,7 @@ paymentRoutes.post(
         amount,
         email: paystackEmail,
         gateway,
+        callbackUrl,
       });
 
       return c.json(
@@ -88,6 +94,76 @@ paymentRoutes.post(
     }
   }
 );
+
+// ────────────────────────────────────────────────────────────
+// Public gateway return page (C-009 revision 2)
+// ────────────────────────────────────────────────────────────
+//
+// The in-app checkout WebView sends this URL to Paystack as the transaction
+// `callback_url`, so after a payment attempt the WebView always lands on a
+// URL the app recognises (Paystack appends `?trxref=…&reference=…`) and can
+// verify the charge and dismiss the sheet.
+//
+// SAFETY: this page is deliberately inert. It performs NO verification, NO
+// crediting and NO database work — crediting stays on the signed webhook
+// (POST /v1/payments/webhook) and on POST /v1/payments/verify, both of which
+// confirm the charge with the gateway first. Anyone can hit this public URL,
+// so it must never be able to move money. It also renders with an empty,
+// malformed or hostile query string: nothing from the request is echoed into
+// the markup, so there is no reflected-XSS surface.
+
+// Tokenized palette from docs/SafePass/branding.md:
+//   primary #0EA5E9 · success #0D904F · ink/text #1E293B
+//   surface #F8FAFC · border #E2E8F0
+const RETURN_PAGE_STYLES = `
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: #F8FAFC; color: #1E293B; margin: 0; min-height: 100vh;
+         display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .card { max-width: 420px; width: 100%; background: #FFFFFF; border: 1px solid #E2E8F0;
+          border-radius: 16px; padding: 32px 28px; box-shadow: 0 10px 40px rgba(15,23,42,0.08); text-align: center; }
+  .logo { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 700;
+          color: #0EA5E9; margin-bottom: 12px; }
+  .tick { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px;
+          border-radius: 999px; background: rgba(13,144,79,0.12); margin-bottom: 8px; }
+  h1 { font-size: 20px; margin: 4px 0 8px; color: #1E293B; }
+  p { font-size: 14px; line-height: 1.6; color: rgba(30,41,59,0.75); margin: 0 0 12px; }
+  .hint { font-size: 13px; color: rgba(30,41,59,0.55); margin: 0; }
+`;
+
+// Inline SVG rather than an emoji glyph, tinted with the success token. Kept
+// alongside a text heading so status never depends on colour alone.
+const CHECK_ICON = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 12.5 4 4 8-9" stroke="#0D904F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const SHIELD_MARK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2 4 5v6c0 5.25 3.4 10.15 8 11 4.6-.85 8-5.75 8-11V5l-8-3Z" fill="#0EA5E9"/><path d="m9 11.5 2 2 4-4.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+
+// Static by construction — no request data is interpolated, so the same string
+// is safe for every caller and can be built once at module load.
+const CALLBACK_PAGE_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Payment received — SafePass</title>
+  <style>${RETURN_PAGE_STYLES}</style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">${SHIELD_MARK}<span>SafePass</span></div>
+    <div class="tick">${CHECK_ICON}</div>
+    <h1>Payment received</h1>
+    <p>Thanks. Your top-up is being confirmed and your new balance will show in the app in a moment.</p>
+    <p class="hint">You can close this page and go back to SafePass.</p>
+  </div>
+</body>
+</html>`;
+
+// No auth middleware and no zValidator: the gateway appends arbitrary query
+// parameters and the page must always render, for every caller.
+/**
+ * GET /v1/payments/callback
+ * Public, unauthenticated HTML return page for the checkout WebView.
+ */
+paymentRoutes.get('/callback', (c) => c.html(CALLBACK_PAGE_HTML, 200));
 
 /**
  * POST /v1/payments/verify
