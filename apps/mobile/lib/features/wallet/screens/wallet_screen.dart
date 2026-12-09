@@ -26,15 +26,13 @@ class _WalletScreenState extends State<WalletScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Wallet'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Wallet'), centerTitle: true),
       body: BlocConsumer<WalletCubit, WalletState>(
         listener: (context, state) async {
           // Error feedback first — synchronous, before any async gap, so the
           // snackbar can use the listener's context freely.
-          if (state.errorMessage != null && state.status == WalletStatus.error) {
+          if (state.errorMessage != null &&
+              state.status == WalletStatus.error) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(state.errorMessage!),
@@ -49,10 +47,11 @@ class _WalletScreenState extends State<WalletScreen> {
             final cubit = context.read<WalletCubit>();
             final push = Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => PaymentWebViewScreen(
-                  authorizationUrl: state.authorizationUrl!,
-                  reference: state.topUpReference!,
-                ),
+                builder:
+                    (_) => PaymentWebViewScreen(
+                      authorizationUrl: state.authorizationUrl!,
+                      reference: state.topUpReference!,
+                    ),
               ),
             );
             // Clear the auth URL so we don't re-navigate on rebuild.
@@ -82,7 +81,11 @@ class _WalletScreenState extends State<WalletScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.error_outline, size: 48, color: AppColors.emergencyRed),
+                  const Icon(
+                    Icons.error_outline,
+                    size: 48,
+                    color: AppColors.emergencyRed,
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     state.errorMessage ?? 'Something went wrong',
@@ -106,7 +109,10 @@ class _WalletScreenState extends State<WalletScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 // ── Balance Card ──
-                _BalanceCard(wallet: wallet, isFunding: state.status == WalletStatus.funding),
+                _BalanceCard(
+                  wallet: wallet,
+                  isFunding: state.status == WalletStatus.funding,
+                ),
                 const SizedBox(height: 20),
 
                 // ── Fund Wallet Button ──
@@ -114,9 +120,10 @@ class _WalletScreenState extends State<WalletScreen> {
                   width: double.infinity,
                   height: 48,
                   child: FilledButton.icon(
-                    onPressed: state.status == WalletStatus.funding
-                        ? null
-                        : () => _showTopUpDialog(context),
+                    onPressed:
+                        state.status == WalletStatus.funding
+                            ? null
+                            : () => _showTopUpDialog(context),
                     icon: const Icon(Icons.add_circle_outline),
                     label: Text(
                       state.status == WalletStatus.funding
@@ -134,15 +141,17 @@ class _WalletScreenState extends State<WalletScreen> {
                 Text(
                   'Transaction History',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 12),
 
                 if (state.transactions.isEmpty)
                   _buildEmptyState(context)
                 else
-                  ...state.transactions.map((txn) => _TransactionTile(transaction: txn)),
+                  ...state.transactions.map(
+                    (txn) => _TransactionTile(transaction: txn),
+                  ),
               ],
             ),
           );
@@ -157,8 +166,11 @@ class _WalletScreenState extends State<WalletScreen> {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            const Icon(Icons.receipt_long_outlined,
-                size: 48, color: Color(0xFF94A3B8)),
+            const Icon(
+              Icons.receipt_long_outlined,
+              size: 48,
+              color: Color(0xFF94A3B8),
+            ),
             const SizedBox(height: 12),
             Text(
               'No transactions yet',
@@ -168,8 +180,8 @@ class _WalletScreenState extends State<WalletScreen> {
             Text(
               'Fund your wallet to start monitoring journeys.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.darkSlate.withValues(alpha: 0.6),
-                  ),
+                color: AppColors.darkSlate.withValues(alpha: 0.6),
+              ),
             ),
           ],
         ),
@@ -182,45 +194,46 @@ class _WalletScreenState extends State<WalletScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Fund Wallet'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amountController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Amount (₦)',
-                prefixText: '₦ ',
-                hintText: '2000',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Minimum: ₦$kMinWalletTopUp',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+      builder:
+          (ctx) => AlertDialog(
+            title: const Text('Fund Wallet'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: amountController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Amount (₦)',
+                    prefixText: '₦ ',
+                    hintText: '2000',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Minimum: ₦$kMinWalletTopUp',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppColors.darkSlate.withValues(alpha: 0.6),
                   ),
+                ),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final amount = double.tryParse(amountController.text) ?? 2000;
+                  Navigator.of(ctx).pop();
+                  context.read<WalletCubit>().fundWallet(amount);
+                },
+                child: const Text('Continue'),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () {
-              final amount = double.tryParse(amountController.text) ?? 2000;
-              Navigator.of(ctx).pop();
-              context.read<WalletCubit>().fundWallet(amount);
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -258,17 +271,17 @@ class _BalanceCard extends StatelessWidget {
           Text(
             'Available Balance',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.7),
-                ),
+              color: Colors.white.withValues(alpha: 0.7),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
             '₦${balance.toStringAsFixed(2)}',
             style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 36,
-                ),
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 36,
+            ),
           ),
           if (isFunding) ...[
             const SizedBox(height: 12),
@@ -321,9 +334,9 @@ class _TransactionTile extends StatelessWidget {
         trailing: Text(
           '${isCredit ? '+' : ''}₦${transaction.amount.abs().toStringAsFixed(0)}',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w600,
-              ),
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

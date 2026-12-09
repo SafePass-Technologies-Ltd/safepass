@@ -13,10 +13,17 @@
 ///   * the gateway echoes the reference back in query params (`reference` /
 ///     `trxref`) on BOTH gateway-hosted success pages and merchant callbacks —
 ///     the reference param is the completion signal, not the domain;
-///   * some callback flows land on the merchant domain with NO reference at
-///     all — leaving the checkout host to a non-gateway destination is the
-///     fallback return signal (the caller still verifies server-side, so a
-///     cancel simply ends up as an inconclusive verification, never a credit).
+///   * the API's frozen public return page `GET /v1/payments/callback` is the
+///     deterministic strong signal — fundWallet sends it as `callbackUrl` on
+///     initialize, so the gateway lands there on completion (with or without
+///     echoing the reference).
+///
+/// Deliberately NOT a signal: leaving the gateway host for any foreign domain.
+/// Paystack routes bank / 3-D Secure / wallet-provider steps through third
+/// parties mid-payment; treating "left the gateway" as "payment returned" used
+/// to auto-pop the checkout screen mid-payment. Foreign navigations are
+/// `other` — the user leaves via close/back, or the gateway eventually lands
+/// on the callback URL or echoes the reference.
 library;
 
 /// How to interpret one navigation inside the payment WebView.
@@ -24,49 +31,35 @@ enum PaymentNavigationKind {
   /// The exact URL we were told to open — no completion signal.
   initial,
 
-  /// The URL carries the payment reference (`reference` / `trxref` query
-  /// params) — the user completed payment and the gateway sent them back.
-  /// This fires on gateway-hosted success pages AND merchant callbacks.
+  /// The gateway returned control to us: either the URL carries the payment
+  /// reference (`reference` / `trxref` query params) or it is the frozen
+  /// callback page `/v1/payments/callback`.
   paymentReturn,
 
-  /// Navigation left the checkout host to a non-gateway destination after the
-  /// checkout page has been seen. Some gateway flows redirect back to the
-  /// merchant without echoing the reference, so the host change is the return
-  /// signal. The caller still verifies server-side — a user who cancelled and
-  /// landed on a plain merchant page produces an inconclusive verify, never a
-  /// false credit.
-  leftGateway,
-
-  /// Gateway-internal navigation (checkout steps, error pages, interstitials)
-  /// with no reference — no completion signal.
+  /// Anything else — gateway-internal steps (checkout pages on paystack.com /
+  /// paystack.co / flutterwave.com), foreign bank / 3DS / merchant pages
+  /// without a reference, error pages, interstitials. No completion signal.
   other,
 }
 
-/// Gateway hosts whose pages never count as `leftGateway`.
-const Set<String> _gatewayHosts = {'paystack.co', 'flutterwave.com'};
-
+/// Gateway hosts (exact host or any subdomain): `paystack.co` (Paystack's API
+/// host), `paystack.com` (checkout + redirect interstitials) and
+/// `flutterwave.com`. Navigations ON these hosts never signal completion by
+/// themselves — that knowledge is documented here rather than enforced as a
+/// host allowlist, because foreign navigations (bank / 3DS pages, merchant
+/// hosts) are `other` too; the classifier only reacts to positive signals.
+///
 /// Query keys under which gateways echo the payment reference back to us.
 const Set<String> _referenceQueryKeys = {'reference', 'trxref'};
 
-/// Whether [host] belongs to one of the payment gateways (exact host or any
-/// subdomain of it).
-bool _isGatewayHost(String host) {
-  final lower = host.toLowerCase();
-  for (final gateway in _gatewayHosts) {
-    if (lower == gateway || lower.endsWith('.$gateway')) return true;
-  }
-  return false;
-}
+/// Path suffix of the frozen public return page (C-009 rev 2): the URL the
+/// gateway redirects to once the user has completed (or abandoned) payment.
+const String _callbackPathSuffix = '/v1/payments/callback';
 
 /// Classify a navigation [url] seen inside the payment WebView.
 ///
 /// [checkoutUrl] is the authorization URL the WebView was opened with,
-/// [reference] the payment reference from C-009. The "after the initial load"
-/// qualifier for [PaymentNavigationKind.leftGateway] is stateful and therefore
-/// enforced by the screen, not here: it only honours `leftGateway` once the
-/// checkout page has actually finished loading, so gateway redirects that
-/// bounce through foreign domains during the FIRST load cannot trigger a
-/// premature verify.
+/// [reference] the payment reference from C-009.
 PaymentNavigationKind classifyPaymentNavigation({
   required String url,
   required String checkoutUrl,
@@ -79,7 +72,8 @@ PaymentNavigationKind classifyPaymentNavigation({
 
   // Rule 0 — the URL we were told to open is never a return, even if the
   // gateway embeds the reference in its path (e.g. checkout.paystack.com/<ref>).
-  // Path occurrences deliberately don't count: only query-param echoes do.
+  // Path occurrences of the reference deliberately don't count: only
+  // query-param echoes do.
   if (checkout != null && uri.toString() == checkout.toString()) {
     return PaymentNavigationKind.initial;
   }
@@ -93,16 +87,16 @@ PaymentNavigationKind classifyPaymentNavigation({
     }
   }
 
-  final leftCheckoutHost =
-      uri.host.toLowerCase() != (checkout?.host.toLowerCase() ?? '');
-
-  // Rule 2 — a non-gateway destination we did not open ourselves.
-  if (leftCheckoutHost && !_isGatewayHost(uri.host)) {
-    return PaymentNavigationKind.leftGateway;
+  // Rule 2 — the frozen callback page is the deterministic return signal,
+  // independent of which host serves it and of whether the gateway echoed
+  // the reference.
+  if (uri.path.toLowerCase().endsWith(_callbackPathSuffix)) {
+    return PaymentNavigationKind.paymentReturn;
   }
 
-  // Everything else (gateway-internal steps, the checkout path reopened, other
-  // gateway subdomains) carries no completion evidence.
+  // Everything else carries no completion evidence — including navigation to
+  // foreign bank / 3DS / merchant domains mid-payment. Never auto-dismiss on
+  // a mere host change.
   return PaymentNavigationKind.other;
 }
 

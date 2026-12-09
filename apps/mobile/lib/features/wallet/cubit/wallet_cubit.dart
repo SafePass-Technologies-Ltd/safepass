@@ -22,11 +22,11 @@ class WalletInfo extends Equatable {
   });
 
   factory WalletInfo.fromJson(Map<String, dynamic> json) => WalletInfo(
-        id: json['id'] as String,
-        balance: (json['balance'] as num).toDouble(),
-        currency: json['currency'] as String? ?? 'NGN',
-        isActive: json['isActive'] as bool? ?? true,
-      );
+    id: json['id'] as String,
+    balance: (json['balance'] as num).toDouble(),
+    currency: json['currency'] as String? ?? 'NGN',
+    isActive: json['isActive'] as bool? ?? true,
+  );
 
   @override
   List<Object?> get props => [id, balance, currency, isActive];
@@ -68,8 +68,16 @@ class WalletTransaction extends Equatable {
   bool get isCredit => amount > 0;
 
   @override
-  List<Object?> get props =>
-      [id, type, amount, balanceBefore, balanceAfter, description, status, createdAt];
+  List<Object?> get props => [
+    id,
+    type,
+    amount,
+    balanceBefore,
+    balanceAfter,
+    description,
+    status,
+    createdAt,
+  ];
 }
 
 // ────────────────────────────────────────────────────────────
@@ -110,13 +118,20 @@ class WalletState extends Equatable {
       transactions: transactions ?? this.transactions,
       errorMessage: errorMessage,
       topUpReference: topUpReference ?? this.topUpReference,
-      authorizationUrl: clearAuthUrl ? null : (authorizationUrl ?? this.authorizationUrl),
+      authorizationUrl:
+          clearAuthUrl ? null : (authorizationUrl ?? this.authorizationUrl),
     );
   }
 
   @override
-  List<Object?> get props =>
-      [status, wallet, transactions, errorMessage, topUpReference, authorizationUrl];
+  List<Object?> get props => [
+    status,
+    wallet,
+    transactions,
+    errorMessage,
+    topUpReference,
+    authorizationUrl,
+  ];
 }
 
 // ────────────────────────────────────────────────────────────
@@ -152,57 +167,83 @@ class WalletCubit extends Cubit<WalletState> {
         (data['wallet'] as Map<String, dynamic>?) ?? data,
       );
 
-      final txns = ((data['transactions'] as List<dynamic>?) ?? [])
-          .map((t) => WalletTransaction.fromJson(t as Map<String, dynamic>))
-          .toList();
+      final txns =
+          ((data['transactions'] as List<dynamic>?) ?? [])
+              .map((t) => WalletTransaction.fromJson(t as Map<String, dynamic>))
+              .toList();
 
-      emit(state.copyWith(
-        status: WalletStatus.loaded,
-        wallet: wallet,
-        transactions: txns,
-      ));
+      emit(
+        state.copyWith(
+          status: WalletStatus.loaded,
+          wallet: wallet,
+          transactions: txns,
+        ),
+      );
     } on DioException catch (e) {
-      emit(state.copyWith(
-        status: WalletStatus.error,
-        errorMessage:
-            e.response?.data?['error']?['message'] ?? 'Failed to load wallet',
-      ));
+      emit(
+        state.copyWith(
+          status: WalletStatus.error,
+          errorMessage:
+              e.response?.data?['error']?['message'] ?? 'Failed to load wallet',
+        ),
+      );
     }
   }
 
   /// Initialize a wallet top-up via Paystack.
   Future<void> fundWallet(double amount) async {
     if (amount < 2000) {
-      emit(state.copyWith(
-        status: WalletStatus.error,
-        errorMessage: 'Minimum top-up is ₦2,000',
-      ));
+      emit(
+        state.copyWith(
+          status: WalletStatus.error,
+          errorMessage: 'Minimum top-up is ₦2,000',
+        ),
+      );
       return;
     }
 
     emit(state.copyWith(status: WalletStatus.funding));
 
+    // Tell the gateway where to return the user after checkout: the frozen
+    // public callback page (C-009 rev 2). The WebView's auto-return detection
+    // keys on landing on this path, so without it the user would be stuck on
+    // the gateway until they pressed Close. Build it from the live base URL,
+    // trimming any trailing slash so the path has exactly one.
+    final apiBaseUrl = _dio.options.baseUrl;
+    final callbackUrl =
+        '${apiBaseUrl.endsWith('/') ? apiBaseUrl.substring(0, apiBaseUrl.length - 1) : apiBaseUrl}'
+        '/v1/payments/callback';
+
     try {
       final response = await _dio.post(
         '/v1/payments/initialize',
-        data: {'amount': amount, 'gateway': 'paystack'},
+        data: {
+          'amount': amount,
+          'gateway': 'paystack',
+          'callbackUrl': callbackUrl,
+        },
       );
 
       final data = response.data as Map<String, dynamic>;
       final reference = data['reference'] as String;
       final authorizationUrl = data['authorizationUrl'] as String;
 
-      emit(state.copyWith(
-        status: WalletStatus.fundSuccess,
-        topUpReference: reference,
-        authorizationUrl: authorizationUrl,
-      ));
+      emit(
+        state.copyWith(
+          status: WalletStatus.fundSuccess,
+          topUpReference: reference,
+          authorizationUrl: authorizationUrl,
+        ),
+      );
     } on DioException catch (e) {
-      emit(state.copyWith(
-        status: WalletStatus.error,
-        errorMessage:
-            e.response?.data?['error']?['message'] ?? 'Top-up initiation failed',
-      ));
+      emit(
+        state.copyWith(
+          status: WalletStatus.error,
+          errorMessage:
+              e.response?.data?['error']?['message'] ??
+              'Top-up initiation failed',
+        ),
+      );
     }
   }
 
@@ -227,7 +268,8 @@ class WalletCubit extends Cubit<WalletState> {
         break;
       } on DioException catch (e) {
         final statusCode = e.response?.statusCode;
-        failureMessage = e.response?.data?['error']?['message'] as String? ??
+        failureMessage =
+            e.response?.data?['error']?['message'] as String? ??
             'Payment verification failed';
         // 402 = gateway has not settled yet; a missing status code means the
         // request never got an answer (connection error/timeout) — both are
@@ -245,10 +287,12 @@ class WalletCubit extends Cubit<WalletState> {
     // Surface the inconclusive verdict only AFTER the reload so the wallet
     // screen shows refreshed data with the snackbar, not a bare error state.
     if (failureMessage != null) {
-      emit(state.copyWith(
-        status: WalletStatus.error,
-        errorMessage: failureMessage,
-      ));
+      emit(
+        state.copyWith(
+          status: WalletStatus.error,
+          errorMessage: failureMessage,
+        ),
+      );
     }
   }
 

@@ -34,11 +34,6 @@ class PaymentWebViewScreen extends StatefulWidget {
 class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
   late final WebViewController _controller;
 
-  /// Set once the checkout page has actually finished loading. `leftGateway`
-  /// only counts as a return AFTER this, so gateway redirects bouncing through
-  /// foreign domains during the first load cannot trigger a premature verify.
-  bool _checkoutPageSeen = false;
-
   bool _isLoading = true;
 
   /// True once a navigation looked like a payment return; drives the banner
@@ -55,35 +50,40 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
 
     // Initialize the WebView controller with JavaScript enabled
     // (required by Paystack's checkout page).
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageStarted: (_) {
-            if (mounted) setState(() => _isLoading = true);
-          },
-          onPageFinished: (url) {
-            if (mounted) setState(() => _isLoading = false);
-            _inspectNavigation(url);
-          },
-          // SPA / history.pushState URL changes never reload the page, so
-          // `onPageFinished` never fires for them; `onUrlChange` catches them.
-          onUrlChange: (UrlChange change) => _inspectNavigation(change.url ?? ''),
-          onWebResourceError: (error) {
-            // WebView errors are common on mobile — silently retry on next navigation.
-            // Critical failures (no network) are handled via the error state.
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(widget.authorizationUrl));
+    _controller =
+        WebViewController()
+          ..setJavaScriptMode(JavaScriptMode.unrestricted)
+          ..setNavigationDelegate(
+            NavigationDelegate(
+              onPageStarted: (_) {
+                if (mounted) setState(() => _isLoading = true);
+              },
+              onPageFinished: (url) {
+                if (mounted) setState(() => _isLoading = false);
+                _inspectNavigation(url);
+              },
+              // SPA / history.pushState URL changes never reload the page, so
+              // `onPageFinished` never fires for them; `onUrlChange` catches them.
+              onUrlChange:
+                  (UrlChange change) => _inspectNavigation(change.url ?? ''),
+              onWebResourceError: (error) {
+                // WebView errors are common on mobile — silently retry on next navigation.
+                // Critical failures (no network) are handled via the error state.
+              },
+            ),
+          )
+          ..loadRequest(Uri.parse(widget.authorizationUrl));
   }
 
   /// Classify one navigation event and start the completion flow when it
   /// looks like the gateway returned control to us.
   ///
   /// Detection deliberately does NOT require a gateway domain: Paystack's
-  /// normal success path redirects to the merchant callback host with
-  /// `?trxref=...&reference=...`, which used to be silently ignored.
+  /// normal success path redirects to our frozen callback page
+  /// (`/v1/payments/callback`, sent as `callbackUrl` on initialize) or echoes
+  /// the reference in query params on the merchant host — both used to be
+  /// silently ignored. Navigation to foreign bank / 3DS domains mid-payment
+  /// is `other` and never auto-dismisses the screen.
   void _inspectNavigation(String url) {
     if (!mounted) return;
     if (_completionGuard.isClaimed) return;
@@ -96,21 +96,11 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
 
     switch (kind) {
       case PaymentNavigationKind.initial:
-        // The checkout page itself — remember we've seen it so `leftGateway`
-        // can be trusted from now on.
-        if (!_checkoutPageSeen) {
-          setState(() {
-            _checkoutPageSeen = true;
-            _isLoading = false;
-          });
-        }
+        break;
       case PaymentNavigationKind.paymentReturn:
-        // Give the gateway's success page a beat to render, then verify and pop.
+        // Give the gateway's success/callback page a beat to render, then
+        // verify and pop.
         _scheduleCompletion(const Duration(seconds: 2));
-      case PaymentNavigationKind.leftGateway:
-        // Returned to a non-gateway destination after the checkout page was
-        // seen — no artificial delay (there is no success page to show).
-        if (_checkoutPageSeen) _scheduleCompletion(Duration.zero);
       case PaymentNavigationKind.other:
         break;
     }
@@ -175,12 +165,13 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
               }
             },
           ),
-          bottom: _isLoading
-              ? const PreferredSize(
-                  preferredSize: Size.fromHeight(2),
-                  child: LinearProgressIndicator(minHeight: 2),
-                )
-              : null,
+          bottom:
+              _isLoading
+                  ? const PreferredSize(
+                    preferredSize: Size.fromHeight(2),
+                    child: LinearProgressIndicator(minHeight: 2),
+                  )
+                  : null,
         ),
         body: SafeArea(
           child: Column(
@@ -189,11 +180,18 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
               // hands control back to us.
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 color: AppColors.safetyGreen.withValues(alpha: 0.1),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline, size: 16, color: AppColors.safetyGreen),
+                    const Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: AppColors.safetyGreen,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -201,8 +199,8 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
                             ? 'Payment received — heading back to your wallet.'
                             : 'Complete your payment and this screen closes on its own.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.darkSlate,
-                            ),
+                          color: AppColors.darkSlate,
+                        ),
                       ),
                     ),
                   ],
