@@ -3,6 +3,8 @@
 import { Fragment, useState, useEffect, useCallback } from 'react';
 import { Search, UserCheck, UserX, RotateCcw, Users, Trash2 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { UserDetailPanel } from './user-detail-panel';
+import type { EmergencyContact } from './user-detail-panel';
 
 interface DeletionRequestSummary {
   id: string;
@@ -19,6 +21,8 @@ interface User {
   isActive: boolean;
   createdAt: string;
   deletedAt?: string | null;
+  /** Emergency contacts as returned by GET /v1/admin/users/:id (not the list endpoint). */
+  emergencyContacts?: EmergencyContact[];
   /** Only populated when fetched via GET /v1/admin/users/:id (detail lookup), not the list endpoint. */
   deletionRequest?: DeletionRequestSummary | null;
 }
@@ -42,6 +46,11 @@ export default function UsersPage() {
   const [currentRole, setCurrentRole] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [detailUsers, setDetailUsers] = useState<Record<string, User>>({});
+  // FEAT-044: per-row state for the lazily fetched user detail, so a failed
+  // GET /v1/admin/users/:id surfaces inline in the expanded row (with retry)
+  // instead of as the page-wide error banner, which never auto-cleared.
+  const [detailLoading, setDetailLoading] = useState<Record<string, boolean>>({});
+  const [detailErrors, setDetailErrors] = useState<Record<string, boolean>>({});
   const [forceDeleteTarget, setForceDeleteTarget] = useState<User | null>(null);
   const [forceDeleteReason, setForceDeleteReason] = useState('');
 
@@ -92,22 +101,44 @@ export default function UsersPage() {
     }
   }
 
-   // FEAT-004/FEAT-048: fetch the full user detail (including deletionRequest, only
-  // returned by the single-user GET, not the list endpoint) on demand when
-  // a row is expanded, rather than N+1 fetching it for every row up front.
+  // FEAT-004/FEAT-048: fetch the full user detail (including deletionRequest and
+  // emergencyContacts, only returned by the single-user GET, not the list
+  // endpoint) on demand when a row is expanded, rather than N+1 fetching it for
+  // every row up front. Per-row loading/error state lives in detailLoading /
+  // detailErrors and renders inside the expanded row.
+  async function fetchDetail(userId: string) {
+    setDetailErrors((prev) => {
+      if (!prev[userId]) return prev;
+      const next = { ...prev };
+      delete next[userId];
+      return next;
+    });
+    setDetailLoading((prev) => ({ ...prev, [userId]: true }));
+    try {
+      const detail = await apiClient<User>(`/v1/admin/users/${userId}`);
+      setDetailUsers((prev) => ({ ...prev, [userId]: detail }));
+    } catch {
+      setDetailErrors((prev) => ({ ...prev, [userId]: true }));
+    } finally {
+      setDetailLoading((prev) => {
+        const next = { ...prev };
+        delete next[userId];
+        return next;
+      });
+    }
+  }
+
   async function toggleExpand(user: User) {
     if (expandedId === user.id) {
       setExpandedId(null);
       return;
     }
     setExpandedId(user.id);
-    if (!detailUsers[user.id]) {
-      try {
-        const detail = await apiClient<User>(`/v1/admin/users/${user.id}`);
-        setDetailUsers((prev) => ({ ...prev, [user.id]: detail }));
-      } catch {
-        setError('Failed to load user detail.');
-      }
+    // Skip the fetch when a result is cached, or a load is already in flight /
+    // already failed (a failure waits for the inline Retry action instead of
+    // looping on every re-expand).
+    if (!detailUsers[user.id] && !detailLoading[user.id] && !detailErrors[user.id]) {
+      await fetchDetail(user.id);
     }
   }
 
@@ -275,6 +306,30 @@ export default function UsersPage() {
                       {isExpanded && (
                         <tr className="bg-slate-50">
                           <td colSpan={6} className="px-6 py-4">
+                            {/* FEAT-044: User Information + Emergency Contacts
+                                (Screen 20 "User detail" panel), with per-row
+                                loading and inline retry when the detail GET fails. */}
+                            {detail ? (
+                              <div className="mb-4 border-b border-slate-200 pb-4">
+                                <UserDetailPanel detail={detail} />
+                              </div>
+                            ) : detailErrors[user.id] ? (
+                              <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+                                <p className="text-sm text-red-700">Failed to load user detail.</p>
+                                <button
+                                  onClick={() => fetchDetail(user.id)}
+                                  className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50"
+                                >
+                                  Retry
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="mb-4 flex items-center gap-2 border-b border-slate-200 pb-4">
+                                <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                                <p className="text-sm text-slate-500">Loading user detail&hellip;</p>
+                              </div>
+                            )}
+
                             {/* FEAT-004/FEAT-048: Deletion Status Note (screens.md Screen 15) */}
                             {deletionRequest &&
                             (deletionRequest.status === 'pending' || deletionRequest.status === 'legal_hold') ? (
