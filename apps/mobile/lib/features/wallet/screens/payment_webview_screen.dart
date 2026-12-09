@@ -196,7 +196,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
                     Expanded(
                       child: Text(
                         _isPaymentDetected
-                            ? 'Payment received — heading back to your wallet.'
+                            ? 'Heading back to your wallet…'
                             : 'Complete your payment and this screen closes on its own.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppColors.darkSlate,
