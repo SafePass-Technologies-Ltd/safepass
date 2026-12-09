@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Search, UserCheck, UserX, RotateCcw, Users } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { suspendUser } from './user-actions';
 
 interface User {
   id: string;
@@ -23,6 +24,8 @@ interface User {
   role: string;
   isActive: boolean;
   createdAt: string;
+  /** Set on force-deleted (anonymized) accounts — no further actions apply. */
+  deletedAt?: string | null;
 }
 
 type RoleFilter = 'all' | 'user' | 'admin' | 'monitoring_officer' | 'super_admin';
@@ -68,10 +71,7 @@ export default function UsersPage() {
   async function toggleSuspend(user: User) {
     setPendingId(user.id);
     try {
-      await apiClient(`/v1/admin/users/${user.id}/suspend`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isActive: !user.isActive }),
-      });
+      await suspendUser(user.id, !user.isActive);
       setUsers((prev) =>
         prev.map((u) => (u.id === user.id ? { ...u, isActive: !u.isActive } : u))
       );
@@ -169,6 +169,12 @@ export default function UsersPage() {
                           the row click is the shortcut for it. */}
                       <Link
                         href={`/dashboard/users/${user.id}`}
+                        onClick={(e) =>
+                          // The row's onClick also navigates to the same
+                          // route — stop it here so a name click doesn't
+                          // push twice (QA F-4).
+                          e.stopPropagation()
+                        }
                         className="text-sm font-medium text-slate-700 hover:text-primary hover:underline"
                       >
                         {user.fullName ?? '—'}
@@ -196,30 +202,36 @@ export default function UsersPage() {
                       {new Date(user.createdAt).toLocaleDateString()}
                     </td>
                     <td className="px-6 py-3">
-                      <button
-                        onClick={(e) => {
-                          // Keep the suspend action from also triggering the
-                          // row's navigate-to-detail click.
-                          e.stopPropagation();
-                          toggleSuspend(user);
-                        }}
-                        disabled={pendingId === user.id}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
-                          user.isActive
-                            ? 'border border-red-200 text-red-600 hover:bg-red-50'
-                            : 'border border-green-200 text-green-700 hover:bg-green-50'
-                        }`}
-                      >
-                        {user.isActive ? (
-                          <>
-                            <UserX className="h-3.5 w-3.5" /> Suspend
-                          </>
-                        ) : (
-                          <>
-                            <UserCheck className="h-3.5 w-3.5" /> Activate
-                          </>
-                        )}
-                      </button>
+                      {user.deletedAt ? (
+                        /* Force-deleted accounts are anonymized; there is
+                           nothing left to suspend or activate (QA F-2). */
+                        <span className="text-xs text-slate-400">Deleted</span>
+                      ) : (
+                        <button
+                          onClick={(e) => {
+                            // Keep the suspend action from also triggering the
+                            // row's navigate-to-detail click.
+                            e.stopPropagation();
+                            toggleSuspend(user);
+                          }}
+                          disabled={pendingId === user.id}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                            user.isActive
+                              ? 'border border-red-200 text-red-600 hover:bg-red-50'
+                              : 'border border-green-200 text-green-700 hover:bg-green-50'
+                          }`}
+                        >
+                          {user.isActive ? (
+                            <>
+                              <UserX className="h-3.5 w-3.5" /> Suspend
+                            </>
+                          ) : (
+                            <>
+                              <UserCheck className="h-3.5 w-3.5" /> Activate
+                            </>
+                          )}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

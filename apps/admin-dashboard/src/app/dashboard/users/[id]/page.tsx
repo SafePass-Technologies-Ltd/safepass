@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { RotateCcw, Trash2, UserCheck, UserX } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { suspendUser } from '../user-actions';
 import { UserDetailPanel } from '../user-detail-panel';
 import type { EmergencyContact } from '../user-detail-panel';
 import { UserDetailHeader } from '../user-detail-header';
@@ -114,10 +115,7 @@ export default function UserDetailPage() {
     setPendingAction('suspend');
     setActionError(null);
     try {
-      await apiClient(`/v1/admin/users/${detail.id}/suspend`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isActive: !detail.isActive }),
-      });
+      await suspendUser(detail.id, !detail.isActive);
       setDetail((prev) => (prev ? { ...prev, isActive: !prev.isActive } : prev));
     } catch {
       setActionError('Failed to update user status.');
@@ -151,12 +149,15 @@ export default function UserDetailPage() {
   }
 
   const deletionRequest = detail?.deletionRequest;
+  // Force-deleted accounts are anonymized: nothing left to suspend, activate,
+  // or force-delete again (QA F-2).
+  const isDeleted = !!detail?.deletedAt;
   // Same gating as the old expanded row: no Force Delete on already-deleted
   // (anonymized) accounts or ones whose deletion has been carried out.
   const canForceDelete =
     isSuperAdmin &&
     !!detail &&
-    !detail.deletedAt &&
+    !isDeleted &&
     deletionRequest?.status !== 'completed' &&
     deletionRequest?.status !== 'force_deleted';
 
@@ -199,25 +200,33 @@ export default function UserDetailPage() {
             </h2>
 
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                onClick={toggleSuspend}
-                disabled={pendingAction === 'suspend'}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 ${
-                  detail.isActive
-                    ? 'border-red-200 text-red-600 hover:bg-red-50'
-                    : 'border-green-200 text-green-700 hover:bg-green-50'
-                }`}
-              >
-                {detail.isActive ? (
-                  <>
-                    <UserX className="h-4 w-4" /> Suspend account
-                  </>
-                ) : (
-                  <>
-                    <UserCheck className="h-4 w-4" /> Activate account
-                  </>
-                )}
-              </button>
+              {isDeleted ? (
+                /* QA F-2: a force-deleted account cannot be reactivated —
+                   replace the Suspend/Activate control with a tombstone note. */
+                <p className="text-sm text-slate-400">
+                  Account deleted — no further actions available.
+                </p>
+              ) : (
+                <button
+                  onClick={toggleSuspend}
+                  disabled={pendingAction === 'suspend'}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+                    detail.isActive
+                      ? 'border-red-200 text-red-600 hover:bg-red-50'
+                      : 'border-green-200 text-green-700 hover:bg-green-50'
+                  }`}
+                >
+                  {detail.isActive ? (
+                    <>
+                      <UserX className="h-4 w-4" /> Suspend account
+                    </>
+                  ) : (
+                    <>
+                      <UserCheck className="h-4 w-4" /> Activate account
+                    </>
+                  )}
+                </button>
+              )}
 
               {canForceDelete && (
                 <button
