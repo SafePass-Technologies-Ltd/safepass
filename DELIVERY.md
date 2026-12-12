@@ -241,6 +241,8 @@ Mission 1: reconcile implemented code with the regenerated spec. Mission 2: road
 | T-066 | Admin user detail: add trip history + wallet summary (FEAT-044 AC2 / Screen 20). Needs frozen contract endpoints for per-user trips and wallet | backend + frontend | Backlog | T-064 | — | — |
 | T-067 | Admin user page interaction tests (states, suspend body, force-delete) and a mobile test for the initialize `callbackUrl` body | frontend | Backlog | T-064, T-065 | — | — |
 | T-068 | Tokenise hardcoded colors in `wallet_screen.dart` (pre-existing debt surfaced by T-065) | frontend | Backlog | T-065 | — | — |
+| T-069 | Wallet: format naira amounts with thousands separators (balance, transactions, minimum) | frontend | Done (local, not pushed) | — | — | local: 61 tests |
+| T-070 | Privacy Policy external link (`https://www.safepass-tech.com/privacy`) in Welcome to SafePass and Profile & Settings | frontend | Done (local, not pushed) | — | — | local: 61 tests |
 
 Status: Backlog / Ready / In Progress / Blocked / Done.
 
