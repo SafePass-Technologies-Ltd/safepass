@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../app/theme.dart';
 import '../../../core/constants.dart';
+import '../../../core/format/currency.dart';
 import '../cubit/wallet_cubit.dart';
 import 'payment_webview_screen.dart';
 
@@ -212,7 +213,7 @@ class _WalletScreenState extends State<WalletScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Minimum: ₦$kMinWalletTopUp',
+                  'Minimum: ${formatNaira(kMinWalletTopUp, decimalDigits: 0)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppColors.darkSlate.withValues(alpha: 0.6),
                   ),
@@ -276,7 +277,7 @@ class _BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '₦${balance.toStringAsFixed(2)}',
+            formatNaira(balance),
             style: Theme.of(context).textTheme.headlineLarge?.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.bold,
@@ -332,7 +333,10 @@ class _TransactionTile extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         trailing: Text(
-          '${isCredit ? '+' : ''}₦${transaction.amount.abs().toStringAsFixed(0)}',
+          // Sign stays outside the symbol: `+₦12,500` for credits, plain
+          // `₦12,500` for debits. Amounts are whole naira, so 0 decimals.
+          '${isCredit ? '+' : ''}'
+          '${formatNaira(transaction.amount.abs(), decimalDigits: 0)}',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: color,
             fontWeight: FontWeight.w600,
