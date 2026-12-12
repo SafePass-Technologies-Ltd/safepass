@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme.dart';
 import '../../../app/router.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/legal/privacy_policy.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -114,6 +115,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         value: _tosAccepted,
                         onChanged:
                             (value) => setState(() => _tosAccepted = value!),
+                        // Tappable link for the Privacy Policy named in the
+                        // consent copy — reading it must not require
+                        // accepting it, so the checkbox stays separate.
+                        footer: TextButton.icon(
+                          onPressed: () => openPrivacyPolicy(context),
+                          icon: const Icon(Icons.open_in_new, size: 18),
+                          label: const Text('Privacy Policy'),
+                        ),
                       ),
                       const SizedBox(height: 16),
 
@@ -271,11 +280,16 @@ class _ConsentCard extends StatelessWidget {
   final bool value;
   final ValueChanged<bool?> onChanged;
 
+  /// Optional tappable action rendered under the description (e.g. the
+  /// Privacy Policy link on the Terms of Service card).
+  final Widget? footer;
+
   const _ConsentCard({
     required this.title,
     required this.description,
     required this.value,
     required this.onChanged,
+    this.footer,
   });
 
   @override
@@ -310,6 +324,14 @@ class _ConsentCard extends StatelessWidget {
                 ),
               ),
             ),
+            if (footer != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 36),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: footer!,
+                ),
+              ),
           ],
         ),
       ),

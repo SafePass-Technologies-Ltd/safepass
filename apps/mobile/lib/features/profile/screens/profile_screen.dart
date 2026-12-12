@@ -8,6 +8,7 @@ import '../../auth/cubit/auth_cubit.dart';
 import '../cubit/profile_cubit.dart';
 import '../../../app/theme.dart';
 import '../../../app/router.dart';
+import '../../../core/legal/privacy_policy.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -89,6 +90,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _buildNotificationPrefs(context, state),
                 const SizedBox(height: 32),
                 _buildSaveButton(context, state),
+                const SizedBox(height: 12),
+                _buildPrivacyPolicySection(context),
                 const SizedBox(height: 12),
                 _buildSignOutButton(context),
                 const SizedBox(height: 24),
@@ -471,6 +474,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (confirmed == true && context.mounted) {
       context.read<ProfileCubit>().cancelDeletionRequest();
     }
+  }
+
+  /// Privacy Policy entry point — opens the canonical URL
+  /// (`kPrivacyPolicyUrl`) in the external browser. Card + ListTile styling
+  /// matches the surrounding sections; the open-in-new trailing icon
+  /// signals it leaves the app.
+  Widget _buildPrivacyPolicySection(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(
+          Icons.privacy_tip_outlined,
+          color: AppColors.primary,
+        ),
+        title: const Text('Privacy Policy'),
+        subtitle: const Text('How SafePass handles your data'),
+        trailing: const Icon(Icons.open_in_new, size: 20),
+        onTap: () => openPrivacyPolicy(context),
+      ),
+    );
   }
 
   Widget _buildSignOutButton(BuildContext context) {
